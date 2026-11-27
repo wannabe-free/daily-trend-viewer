@@ -56,6 +56,20 @@ class InstagramReelsTests(unittest.TestCase):
         self.assertEqual(result["missingAccounts"], [])
         self.assertEqual(result["reels"][1]["collectedAt"], 20)
 
+    def test_new_pc_collection_beats_a_more_recent_build_that_reused_old_reels(self):
+        current = {"accounts": ["one", "two"], "reels": [], "fetchedAt": 50}
+        published = {"fetchedAt": 40, "reels": [
+            {"account": "one", "id": "old", "collectedAt": 10, "likes": 500},
+            {"account": "two", "id": "saved", "collectedAt": 15},
+        ]}
+        seed = {"fetchedAt": 30, "accountLimits": {"one": 1}, "reels": [
+            {"account": "one", "id": "fresh", "collectedAt": 30},
+        ]}
+        result = ig.merge_snapshots(current, [published, seed])
+        self.assertEqual({r["id"] for r in result["reels"]}, {"fresh", "saved"})
+        self.assertEqual(result["source"], "snapshot")
+        self.assertEqual(result["missingAccounts"], [])
+
     def test_only_instagram_https_media_is_accepted(self):
         self.assertTrue(ig.is_instagram_media("https://s.cdninstagram.com/a.mp4"))
         self.assertFalse(ig.is_instagram_media("https://cdninstagram.com.attacker.example/a.mp4"))

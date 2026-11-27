@@ -537,15 +537,16 @@ async function loadReels(force = false) {
     missing.style.display = (data.missingAccounts || []).length ? 'block' : 'none';
     missing.textContent = '현재 표시할 영상이 없는 계정 (위 계정명으로 원본 프로필 열기): ' + (data.missingAccounts || []).join(', ');
     const source = document.getElementById('reelsSource');
-    const collectedAt = Math.max(0, ...(data.reels || []).map(r => r.collectedAt || 0)) || data.fetchedAt;
+    const collectedAt = Math.max(0, ...(data.reels || []).map(r => r.collectedAt || 0));
+    const formatReelsDate = stamp => new Date(stamp * 1000).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
     source.style.display = data.source === 'snapshot' || (data.cachedAccounts || []).length ? 'block' : 'none';
     source.textContent = data.source === 'snapshot'
-      ? '현재는 ' + new Date(collectedAt * 1000).toLocaleString('ko-KR') + '에 수집한 릴스를 표시합니다. 새 수집이 제한되어 저장된 영상을 유지하고 있습니다.'
+      ? '인스타그램 접근 제한으로 저장된 릴스를 표시합니다. 서버의 마지막 수집 시도: ' + formatReelsDate(data.fetchedAt) + ' (한국 시간)'
       : (data.cachedAccounts || []).length
       ? '일시적으로 수집되지 않은 계정은 이전 수집분을 유지합니다: ' + data.cachedAccounts.join(', ')
       : '';
     document.getElementById('updated').textContent =
-      '수집: ' + new Date(collectedAt * 1000).toLocaleString('ko-KR');
+      collectedAt ? '마지막 릴스 수집: ' + formatReelsDate(collectedAt) : '릴스 수집 기록 없음';
     reelsData = data.reels || [];
     if (!reelsData.length) {
       document.getElementById('reelsCount').textContent = '';

@@ -197,7 +197,17 @@ def carry_forward(name, items_key, current):
     best, label = None, ""
     if name == "reels.json":
         best = instagram_reels.merge_snapshots(current, [prev, seed])
-        label = "계정별 이전 수집분"
+        # 이미 배포된 릴스는 통계만 갱신하고 저장된 영상·이미지를 재사용합니다.
+        published = {(r["account"], r["id"]): r for r in (prev or {}).get("reels", [])}
+        for reel in best["reels"]:
+            saved = published.get((reel["account"], reel["id"]))
+            if saved and re.fullmatch(r"media/[a-f0-9]{16}\.mp4", saved.get("videoUrl", "")):
+                reel["videoUrl"] = saved["videoUrl"]
+                if saved.get("thumbnail", "").startswith("img/"):
+                    reel["thumbnail"] = saved["thumbnail"]
+        print("릴스: GitHub 실시간 %d개, 스냅샷 포함 %d개" %
+              (len(current["reels"]), len(best["reels"])), flush=True)
+        label = "계정별 저장 수집분"
     for cand, lab in ((prev, "이전 스냅샷"), (seed, "시드")):
         if name == "reels.json":
             break

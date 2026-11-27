@@ -35,7 +35,7 @@
     else if (path === "/api/threads") target = "data/threads.json";
     else if (path === "/api/tiktok") target = "data/tiktok.json";
 
-    return target ? realFetch(target) : realFetch(input, init);
+    return target ? realFetch(target, { cache: "no-cache" }) : realFetch(input, init);
   };
 
   // /api/img?u=... 썸네일: collect.py가 내려받은 로컬 사본(img/...)으로 바꿉니다
@@ -62,7 +62,7 @@
       "#updated{margin-left:auto}";
     document.head.appendChild(style);
     const badge = document.createElement("div");
-    badge.textContent = "⏱ 매일 오전 7시(한국 시간) 수집을 시작하는 스냅샷입니다";
+    badge.textContent = "⏱ 매일 오전 7시(한국 시간) 자동 갱신 예약";
     badge.style.cssText = "color:var(--muted);font-size:12px";
     document.getElementById("updated").after(badge);
   });

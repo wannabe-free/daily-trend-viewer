@@ -77,21 +77,31 @@ def merge_snapshots(current, snapshots):
     accounts = current["accounts"]
     reels = [dict(r) for r in current.get("reels", []) if r.get("account") in accounts]
     cached_accounts = []
-    snapshots = sorted((s for s in snapshots if isinstance(s, dict)),
-                       key=lambda s: s.get("fetchedAt", 0), reverse=True)
+    snapshots = [s for s in snapshots if isinstance(s, dict)]
+    limits = next((s["accountLimits"] for s in snapshots if isinstance(s.get("accountLimits"), dict)), {})
     for account in accounts:
         if any(r["account"] == account for r in reels):
             continue
+        limit = limits.get(account, REELS_PER_ACCOUNT)
+        if type(limit) is not int or not 1 <= limit <= REELS_PER_ACCOUNT:
+            limit = REELS_PER_ACCOUNT
+        groups = [
+            [(r, r.get("collectedAt") or s.get("fetchedAt") or 0)
+             for r in s.get("reels", []) if r.get("account") == account]
+            for s in snapshots
+        ]
+        # 배포/저장 시각이 아니라 계정의 실제 수집 시각으로 우선순위를 정합니다.
+        groups.sort(key=lambda rows: max((stamp for _, stamp in rows), default=0), reverse=True)
         saved_codes = set()
-        for snapshot in snapshots:
-            for reel in snapshot.get("reels", []):
-                if reel.get("account") != account or reel.get("id") in saved_codes:
+        for group in groups:
+            for reel, collected_at in group:
+                if reel.get("id") in saved_codes:
                     continue
-                reels.append({**reel, "cached": True, "collectedAt": reel.get("collectedAt", snapshot.get("fetchedAt"))})
+                reels.append({**reel, "cached": True, "collectedAt": collected_at})
                 saved_codes.add(reel.get("id"))
-                if len(saved_codes) >= REELS_PER_ACCOUNT:
+                if len(saved_codes) >= limit:
                     break
-            if len(saved_codes) >= REELS_PER_ACCOUNT:
+            if len(saved_codes) >= limit:
                 break
         if saved_codes:
             cached_accounts.append(account)

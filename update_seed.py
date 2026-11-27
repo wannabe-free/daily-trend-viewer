@@ -1,52 +1,63 @@
 #!/usr/bin/env python3
-"""릴스 시드 갱신 스크립트 (집 PC에서 실행).
-imginn은 GitHub 서버(데이터센터 IP)를 차단하므로, 웹 버전의 릴스 데이터는
-이 스크립트로 수집해 seed/에 저장한 뒤 커밋·푸시해서 공급합니다.
-사용: python3 update_seed.py  (또는 시드갱신-릴스.bat 더블클릭)
-"""
-import hashlib
+"""Collect public Instagram reels on the PC and update the Pages seed atomically."""
+
 import json
-import os
-from urllib.parse import urlparse
+from collections import Counter, defaultdict
+from pathlib import Path
 
+import instagram_reels
 import server
+from collect import PAGES_BASE
 
-SEED = os.path.join(server.BASE_DIR, "seed")
-IMG = os.path.join(SEED, "img")
+SEED_FILE = Path(server.BASE_DIR, "seed", "reels.json")
+
+
+def published_reels():
+    try:
+        _, body = server.http_get(PAGES_BASE + "data/reels.json", timeout=15)
+        return json.loads(body)
+    except (OSError, ValueError):
+        return {}
+
+
+def write_seed(reels, accounts, fetched, published=None):
+    if not reels:
+        print("새로 수집한 영상이 없어 기존 시드를 유지합니다.")
+        return 1
+    try:
+        previous_seed = json.loads(SEED_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous_seed = {}
+    if published is None:
+        published = published_reels()
+    previous_counts = Counter(r["account"] for r in published.get("reels", []))
+    limits = {
+        account: min(instagram_reels.REELS_PER_ACCOUNT, previous_counts.get(account)
+                     or previous_seed.get("accountLimits", {}).get(account) or 3)
+        for account in accounts
+    }
+    fresh = defaultdict(list)
+    for reel in reels:
+        if reel["account"] in limits:
+            fresh[reel["account"]].append(reel)
+    for group in fresh.values():
+        group.sort(key=lambda r: r.get("takenAt") or 0, reverse=True)
+    selected = [reel for account, group in fresh.items() for reel in group[:limits[account]]]
+    if not selected:
+        return 1
+    snapshot = instagram_reels.merge_snapshots(
+        {"accounts": accounts, "reels": selected, "fetchedAt": fetched, "accountLimits": limits},
+        [previous_seed],
+    )
+    tmp = SEED_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(snapshot, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(SEED_FILE)
+    print(f"새 수집 {len(fresh)}개 계정 · {len(selected)}개 릴스. 수집하지 못한 계정은 기존 자료를 유지합니다.")
+    return 0
 
 
 def main():
-    reels, accounts, fetched = server.get_reels(True)
-    missing = [a for a in accounts if not any(r.get("account") == a for r in reels)]
-    if missing:
-        print("릴스 수집 실패 — 기존 시드를 유지합니다: " + ", ".join(missing))
-        return 1
-    os.makedirs(IMG, exist_ok=True)
-    for f in os.listdir(IMG):
-        os.remove(os.path.join(IMG, f))
-    saved = 0
-    for r in reels:
-        u = r.get("thumbnail") or ""
-        if not (u.startswith("https://")
-                and urlparse(u).netloc.lower().endswith(server.IMG_PROXY_ALLOW)):
-            r["thumbnail"] = ""
-            continue
-        try:
-            ctype, body = server.http_get(u, timeout=12)
-        except Exception:
-            r["thumbnail"] = ""
-            continue
-        ext = ".png" if "png" in ctype else ".webp" if "webp" in ctype else ".jpg"
-        name = hashlib.sha1(u.encode()).hexdigest()[:16] + ext
-        with open(os.path.join(IMG, name), "wb") as fh:
-            fh.write(body)
-        r["thumbnail"] = "img/" + name
-        saved += 1
-    with open(os.path.join(SEED, "reels.json"), "w", encoding="utf-8") as f:
-        json.dump({"reels": reels, "accounts": accounts, "fetchedAt": fetched},
-                  f, ensure_ascii=False)
-    print("릴스 %d개, 썸네일 %d개 시드 저장 완료" % (len(reels), saved))
-    return 0
+    return write_seed(*server.get_reels(True))
 
 
 if __name__ == "__main__":
