@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -37,9 +38,23 @@ jobs:
         run: python3 -u collect.py _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
+        id: upload
         with:
           path: _site
           retention-days: 1
+      - name: Pages 업로드 파일 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: |
+          for delay in 0 5 10 20 30; do
+            sleep "$delay"
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" --jq '.name == "github-pages" and .expired == false' 2>/dev/null)" = true ]; then
+              exit 0
+            fi
+          done
+          echo "::error::업로드한 Pages 파일을 GitHub에서 확인하지 못했습니다."
+          exit 1
       - name: Pages 배포
         id: deployment
         uses: actions/deploy-pages@v4
