@@ -2,11 +2,24 @@ import unittest
 import importlib.util
 import io
 import wave
+import json
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch,MagicMock
 import reels_research as r
 
 class WorkerTests(unittest.TestCase):
+    def run_unavailable_batch(self, exception):
+        temp=MagicMock();temp.__enter__.return_value='unused'
+        with patch('sys.argv',['worker']),patch.object(Path,'read_text',return_value=json.dumps({'rows':[{'id':'Example1234'}]})),patch.object(r.tempfile,'TemporaryDirectory',return_value=temp),patch.object(r,'prepare_media',side_effect=exception),patch.object(r,'cloud') as cloud:
+            try:r.main()
+            finally:
+                finish=cloud.call_args.args[0]
+                self.assertEqual(finish['status'],'partial')
+                self.assertIn('0건 저장',finish['reason'])
+    def test_silent_video_is_recorded_as_expected_deferral(self):
+        self.run_unavailable_batch(ValueError('NO_AUDIO'))
+    def test_technical_failure_does_not_report_success(self):
+        with self.assertRaises(SystemExit):self.run_unavailable_batch(RuntimeError('private details'))
     @unittest.skipUnless(importlib.util.find_spec('faster_whisper'), 'Cloud dependencies not installed')
     def test_installed_decoder_accepts_audio(self):
         from faster_whisper.audio import decode_audio
