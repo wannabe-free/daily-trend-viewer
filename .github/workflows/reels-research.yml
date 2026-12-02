@@ -35,6 +35,7 @@ jobs:
         if: steps.queue.outputs.count != '0'
         run: |
           python3 -m pip install -r reels-research-requirements.txt
+          python3 -m unittest -v test_reels_research.py
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg zstd
           curl --fail --location --retry 2 https://ollama.com/download/ollama-linux-amd64.tar.zst -o "$RUNNER_TEMP/ollama.tar.zst"

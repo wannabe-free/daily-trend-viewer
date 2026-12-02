@@ -1,9 +1,21 @@
 import unittest
+import importlib.util
+import io
+import wave
 from pathlib import Path
 from unittest.mock import patch
 import reels_research as r
 
 class WorkerTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec('faster_whisper'), 'Cloud dependencies not installed')
+    def test_installed_decoder_accepts_audio(self):
+        from faster_whisper.audio import decode_audio
+        audio=io.BytesIO()
+        with wave.open(audio,'wb') as wav:
+            wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(8000)
+            wav.writeframes(b'\0\0'*3200)
+        audio.seek(0)
+        self.assertEqual(len(decode_audio(audio,sampling_rate=16000)),6400)
     def test_media_is_confined_to_known_public_feed(self):
         for url in ['http://localhost/private','https://evil.test/video.mp4',r.MEDIA+'../private',r.MEDIA+'media/no.mp4']:
             with self.assertRaises(ValueError): r.download(url,Path('unused'),'video')

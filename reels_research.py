@@ -11,6 +11,7 @@ import re
 import subprocess
 import tempfile
 import time
+import traceback
 from pathlib import Path
 from urllib.parse import urlsplit, urlencode
 from urllib.request import Request, urlopen
@@ -46,7 +47,7 @@ def cloud(body=None):
                 'repository':'wannabe-free/daily-trend-viewer','repository_id':'1461429442',
                 'repository_visibility':'public','ref':'refs/heads/main',
                 'workflow_ref':'wannabe-free/daily-trend-viewer/.github/workflows/reels-research.yml@refs/heads/main',
-                'sub':'repo:wannabe-free/daily-trend-viewer:ref:refs/heads/main','runner_environment':'github-hosted'}
+                'sub':'repo:wannabe-free@331408055/daily-trend-viewer@1461429442:ref:refs/heads/main','runner_environment':'github-hosted'}
             print('Identity checks:',json.dumps({k:claims.get(k)==v for k,v in expected.items()}))
             print('Token format checks:',json.dumps({'alg':header.get('alg')=='RS256','typ':header.get('typ')=='JWT','nbf':isinstance(claims.get('nbf'),(int,float)),'event':claims.get('event_name') in ['schedule','workflow_dispatch'],'fresh':abs(time.time()-claims.get('iat',0))<900}))
         raise
@@ -170,17 +171,23 @@ def main():
         return
     batch=json.loads(queue.read_text(encoding='utf-8'));success=0;failed=0
     for row in batch['rows'][:3]:
+        stage='media'
         try:
             with tempfile.TemporaryDirectory(prefix='reels-') as temp:
                 folder=Path(temp);audio,images,times,duration=prepare_media(row,folder)
+                stage='transcription'
                 transcript,uncertain=transcribe(audio)
+                stage='analysis'
                 result=analyze(row,transcript,images,times,duration,uncertain)
+                stage='save'
                 cloud({'action':'save','analysis':result});success+=1
                 print('Analysis saved:',success)
         except Exception as exc:
             failed+=1
             # No exception body / transcript / credentials in public Actions logs.
-            print('One item deferred:',type(exc).__name__)
+            print('One item deferred:',stage,type(exc).__name__)
+            # Stack locations only, never exception contents or local variables.
+            print('Code locations:',json.dumps([{'file':Path(t.filename).name,'line':t.lineno,'function':t.name} for t in traceback.extract_tb(exc.__traceback__)]))
     cloud({'action':'finish','status':'partial' if failed else 'completed',
            'reason':f'무료 클라우드 분석 {success}건 저장 · {failed}건 대기. 자동 전사와 영상 표본 분석이며 원본 재확인이 필요합니다.'})
     print(f'Finished: saved={success}, deferred={failed}')
