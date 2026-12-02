@@ -20,9 +20,14 @@ jobs:
       OLLAMA_MAX_LOADED_MODELS: '1'
       HF_HUB_DISABLE_PROGRESS_BARS: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: 실행 코드 검사
+        run: python3 -m unittest -v test_reels_research.py
       - name: 비공개 분석 대기열 확인
         id: queue
         run: python3 reels_research.py --prepare
