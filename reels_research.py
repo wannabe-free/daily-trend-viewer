@@ -169,7 +169,7 @@ def main():
     if args.finish_failed:
         if queue.exists():cloud({'action':'finish','status':'failed','reason':'클라우드 실행 준비 또는 시간 제한으로 분석이 중단됐습니다. 다음 실행에서 남은 자료를 확인합니다.'})
         return
-    batch=json.loads(queue.read_text(encoding='utf-8'));success=0;failed=0
+    batch=json.loads(queue.read_text(encoding='utf-8'));success=0;failed=0;reasons=[]
     for row in batch['rows'][:3]:
         stage='media'
         try:
@@ -184,12 +184,15 @@ def main():
                 print('Analysis saved:',success)
         except Exception as exc:
             failed+=1
+            known={'TRANSCRIPT_UNAVAILABLE':'추출 가능한 음성 대본 없음','NO_AUDIO':'음성 트랙 없음','VIDEO_DURATION':'영상 길이 범위 초과','ANALYSIS_TRUNCATED':'분석 출력 길이 초과','ANALYSIS_INCOMPLETE':'분석 내용 미완성','ANALYSIS_EVIDENCE':'분석 근거 부족'}
+            reason=known.get(str(exc)) if isinstance(exc,ValueError) else None
+            reasons.append(reason or {'media':'원본 영상 접근·처리 실패','transcription':'음성 인식 실패','analysis':'분석 모델 처리 실패','save':'결과 저장 실패'}[stage])
             # No exception body / transcript / credentials in public Actions logs.
             print('One item deferred:',stage,type(exc).__name__)
             # Stack locations only, never exception contents or local variables.
             print('Code locations:',json.dumps([{'file':Path(t.filename).name,'line':t.lineno,'function':t.name} for t in traceback.extract_tb(exc.__traceback__)]))
     cloud({'action':'finish','status':'partial' if failed else 'completed',
-           'reason':f'무료 클라우드 분석 {success}건 저장 · {failed}건 대기. 자동 전사와 영상 표본 분석이며 원본 재확인이 필요합니다.'})
+           'reason':f'무료 클라우드 분석 {success}건 저장 · {failed}건 대기. '+('대기 사유: '+', '.join(reasons)+'. ' if reasons else '')+'자동 전사와 영상 표본 분석이며 원본 재확인이 필요합니다.'})
     print(f'Finished: saved={success}, deferred={failed}')
     if batch['rows'] and not success:raise SystemExit(1)
 
