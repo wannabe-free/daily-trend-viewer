@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit, urlencode
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 API = 'https://toejji-titles.vercel.app/api/reels-cloud'
 MEDIA = 'https://wannabe-free.github.io/daily-trend-viewer/'
@@ -33,7 +34,22 @@ def cloud(body=None):
         raise ValueError('OIDC_TRANSPORT')
     oidc = request_json(source + ('&' if '?' in source else '?') + urlencode({'audience':API}),
                         headers={'Authorization':'Bearer '+os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
-    return request_json(API, body, {'Authorization':'Bearer '+oidc['value']})
+    try:
+        return request_json(API, body, {'Authorization':'Bearer '+oidc['value']})
+    except HTTPError as exc:
+        if exc.code == 401:
+            # Diagnostic booleans only. Never print the token or claims payload.
+            parts=oidc['value'].split('.')
+            decode=lambda s: json.loads(base64.urlsafe_b64decode(s+'='*(-len(s)%4)))
+            header,claims=decode(parts[0]),decode(parts[1])
+            expected={'iss':'https://token.actions.githubusercontent.com','aud':API,
+                'repository':'wannabe-free/daily-trend-viewer','repository_id':'1461429442',
+                'repository_visibility':'public','ref':'refs/heads/main',
+                'workflow_ref':'wannabe-free/daily-trend-viewer/.github/workflows/reels-research.yml@refs/heads/main',
+                'sub':'repo:wannabe-free/daily-trend-viewer:ref:refs/heads/main','runner_environment':'github-hosted'}
+            print('Identity checks:',json.dumps({k:claims.get(k)==v for k,v in expected.items()}))
+            print('Token format checks:',json.dumps({'alg':header.get('alg')=='RS256','typ':header.get('typ')=='JWT','nbf':isinstance(claims.get('nbf'),(int,float)),'event':claims.get('event_name') in ['schedule','workflow_dispatch'],'fresh':abs(time.time()-claims.get('iat',0))<900}))
+        raise
 
 def download(url, destination, kind):
     suffix = r'img/[a-f0-9]+\.(jpg|jpeg|png|webp)' if kind == 'image' else r'media/[a-f0-9]+\.mp4'
