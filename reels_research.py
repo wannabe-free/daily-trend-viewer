@@ -130,6 +130,7 @@ def analyze(row, transcript, images, times, duration, uncertain):
 첫 3초 후킹과 시청자 가치를 중점 평가하라. hook=첫3초, format=전개 포맷, structure=원고 순서,
 value=구체적 시청자 가치, filming=실제로 보이는 구도/편집, cta=행동 유도, thumbnail=표지 문구/강조/구도다.
 모든 finding은 이 영상의 구체적인 관찰에 근거하고 evidence에 대본 시간 또는 이미지의 구체적인 요소를 적어라.
+대본의 부정 표현(아니다/하지 않는다)을 반대로 요약하지 말라. 음성 대사를 인용할 때는 실제 대본과 시간에 있는 말만 사용하라.
 contribution은 성과 기여 '가능성'만 설명하라. 조회수만으로 인과를 확정하지 말라. 저장 수, 완주율, 음악, 정확한 컷 간격은 확인 불가다.
 자동 분석이므로 status는 inferred로, 자료로 확인 못한 항목은 unavailable로 적어라. 표지 글자가 불명확하면 추측하지 말라.
 principles는 다른 주제에 응용할 구조와 심리, 적용조건, 피할점, 근거를 각각 적어라. 원문 문구/경험/수익을 복제하지 말라.
@@ -138,7 +139,7 @@ hypotheses에는 후킹 또는 가치 표현이 시청 이유를 만들었을 �
 각 필드는 한국어 한두 문장, summary는 2문장. 근거 없는 칭찬이나 일반론을 채우지 말라.
 JSON 스키마에 맞는 객체만 출력하라.
 자료: '''+json.dumps({'title':row['title'],'category':row['group'],'views':row['views'],
-            'caption_context_only':row['caption'][:2000], 'actual_audio_transcript':transcript,
+            'actual_audio_transcript':transcript,
             'sample_times':[timestamp(t) for t in times]},ensure_ascii=False)+'\n스키마: '+json.dumps(SCHEMA,ensure_ascii=False)
     response=request_json('http://127.0.0.1:11434/api/chat',{
         'model':MODEL,'stream':False,'think':False,'format':SCHEMA,'keep_alive':0,
